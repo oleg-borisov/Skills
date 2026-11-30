@@ -248,6 +248,12 @@ class RrTest(unittest.TestCase):
         self.assertEqual(self.state()["v"], {"a": "12e4567", "b": "0e12345", "c": "1234567", "d": "1.10", "n": 2,
                                               "t": True, "o": {"k": [1]}, "s": "7"})
 
+    def test_set_accepts_quoted_sha_for_head(self):
+        head = self.commit("q.txt", "quoted")
+        code, error = self.rr("set", f'head="{head}"')
+        self.assertEqual(code, 0, error)
+        self.assertEqual(self.state()["head"], head)
+
     def test_set_validates_status_and_refuses_quality(self):
         code, error = self.rr("set", "status=DONE")
         self.assertEqual(code, 1)
@@ -619,6 +625,21 @@ class RrTest(unittest.TestCase):
                 code, error = self.gate({"head": self.base, "verdict": "GREEN", "checks": checks})
                 self.assertEqual(code, 1, error)
         self.assertNotIn("gate", self.state())
+
+    def test_gate_green_accepts_reused_check_only_from_ancestor(self):
+        self.git("checkout", "-q", "-b", "side")
+        side = self.commit("s.txt", "side")
+        self.git("checkout", "-q", "-")
+        head = self.commit("b.txt", "two")
+        self.worker(head)
+        reused = {"cmd": "slow", "result": "ok", "log_path": "old.log"}
+        code, error = self.gate({"head": head, "verdict": "GREEN",
+                                 "checks": [{"cmd": "t", "result": "ok"}, dict(reused, reuse_of=side)]})
+        self.assertEqual(code, 1, error)
+        self.assertNotIn("gate", self.state())
+        code, result = self.gate({"head": head, "verdict": "GREEN",
+                                  "checks": [{"cmd": "t", "result": "ok"}, dict(reused, reuse_of=self.base)]})
+        self.assertEqual((code, result["verdict"]), (0, "GREEN"), result)
 
     def test_gate_green_gives_quality_only_for_covered_current_head(self):
         head = self.commit("b.txt", "two")

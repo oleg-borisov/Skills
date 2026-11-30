@@ -194,9 +194,10 @@ def apply_pairs(state, pairs, cwd):
         if key == "status" and value not in STATUSES:
             raise Fail(f"status: {'|'.join(STATUSES)}")
         if key in ("head", "base", "review_target"):
-            code, value = git(cwd, "rev-parse", "--verify", "--quiet", text + "^{commit}", ok=(0, 1, 128))
+            rev = value if isinstance(value, str) else text
+            code, value = git(cwd, "rev-parse", "--verify", "--quiet", rev + "^{commit}", ok=(0, 1, 128))
             if code:
-                raise Fail(f"{key}: нет commit {text}")
+                raise Fail(f"{key}: нет commit {rev}")
         node = state
         *parents, leaf = key.split(".")
         for part in parents:
@@ -671,6 +672,12 @@ def cmd_gate(a):
             if not info["ok"]:
                 out(info)
                 sys.exit(1)
+        if data is not None and data["verdict"] == "GREEN":
+            for item in data["checks"]:
+                if "reuse_of" in item:
+                    check(item["reuse_of"], "sha", "verifier.checks.reuse_of")
+                    if git(cwd, "merge-base", "--is-ancestor", item["reuse_of"], head, ok=(0, 1, 128))[0]:
+                        raise Fail(f"reuse_of {item['reuse_of'][:12]} не предок HEAD {head[:12]}")
         if a.not_applicable is not None:
             state["gate"] = {"head": head, "verdict": "NOT_APPLICABLE", "reason": a.not_applicable}
             result = {"head": head, "verdict": "NOT_APPLICABLE", "quality": quality(state)}
