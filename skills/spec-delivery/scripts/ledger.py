@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Механика ledger запусков: атомарный state, handoffs, findings, gate, интеграция, сверка Git, cleanup.
+"""Механика ledger запусков: атомарный state, handoffs, findings, gate, интеграция, cleanup.
 
 Изменения выполняет primary-controller. Вывод — одна компактная строка JSON; ошибка — строка в stderr и код 1.
 """
@@ -44,6 +44,7 @@ SEVERITY = {"wrong": "BLOCKER", "missing": "MAJOR", "partial": "MAJOR", "hard": 
 CRITICAL = ("BLOCKER", "MAJOR")
 STATUSES = ("RUNNING", "WAITING_FOR_HUMAN", "HUMAN_ATTENTION", "STOPPED_BY_HUMAN", "COMPLETED")
 LIMITS = {"critical_iterations": 4, "minor_iterations": 2, "consecutive_red": 3, "no_progress": 2}
+TEXT_KEYS = ("task", "spec", "merge_target", "branch")
 DOCS = re.compile(r"\.(md|mdx|txt|rst|adoc|html?)$", re.I)
 
 
@@ -189,6 +190,8 @@ def apply_pairs(state, pairs, cwd):
         if not sep:
             raise Fail(f"нужно path=value: {pair}")
         value = parse_value(text)
+        if key.rsplit(".", 1)[-1] in TEXT_KEYS and isinstance(value, int):
+            value = text  # имя ветки либо ID из цифр
         if key == "quality":
             raise Fail("quality вычисляет CLI: ledger.py get --ledger <dir> quality")
         if key == "status" and value not in STATUSES:
@@ -221,17 +224,17 @@ def out(value):
 
 
 def quality(state):
-    """GREEN только для текущего head: gate, обе оси, нет OPEN findings, все задачи плана REVIEWED."""
+    """GREEN только для текущего head: gate, обе оси, нет OPEN findings; граф — все задачи INTEGRATED и full-spec."""
     head, axes, gate = state.get("head"), state.get("axes", {}), state.get("gate") or {}
-    covered = all(axes.get(axis, {}).get("last_reviewed_head") == head
-                  or (axes.get(axis, {}).get("skip") or {}).get("head") == head for axis in ("spec", "standards"))
-    gate_passed = gate.get("verdict") == "NOT_APPLICABLE" or (
-        gate.get("verdict") == "GREEN" and gate.get("validated") is True)
+    spec, standards = axes.get("spec", {}), axes.get("standards", {})
+    covered = spec.get("last_reviewed_head") == head and head in (
+        standards.get("last_reviewed_head"), (standards.get("skip") or {}).get("head"))
+    gate_passed = gate.get("verdict") in ("GREEN", "NOT_APPLICABLE")
     green = covered and not state.get("findings") and gate.get("head") == head and gate_passed
     tasks = state.get("tasks")
     if green and tasks:
-        green = (all(task.get("state") == "REVIEWED" for task in tasks.values())
-                 and bool(axes.get("spec", {}).get("full_spec_reviewed_head")))
+        green = (all(task.get("state") == "INTEGRATED" for task in tasks.values())
+                 and bool(spec.get("full_spec_reviewed_head")))
     return "GREEN" if green else "UNVERIFIED"
 
 
@@ -293,8 +296,6 @@ def applied(ledger, name, role, data, args):
     if {key: value for key, value in old.items() if key not in ("role", "args", "result")} != data:
         return None
     if old.get("role") != role or old.get("args") != args:
-        if role in ("implementer", "reviser") and "cwd" not in old.get("args", {}):
-            raise Fail(f"handoff {name} записан без cwd/scope: сверь его по recovery")
         raise Fail(f"handoff {name} уже применён с другими параметрами")
     return old["result"]
 
@@ -504,13 +505,6 @@ def cmd_handoff(a):
     out(result)
 
 
-def cmd_verify(a):
-    info = inspect(a.cwd, a.head, a.base, a.new_commit, a.scope)
-    out(info)
-    if not info["ok"]:
-        sys.exit(1)
-
-
 def location_file(location):
     return re.sub(r":\d+(?::\d+)?$", "", location.strip())
 
@@ -519,19 +513,20 @@ def number(fid):
     return int(fid[1:]) if fid[1:].isdigit() else 0
 
 
-def apply_review(state, axis, data, asked, full_spec):
-    """Атомарно: dispositions заданных IDs, repaired, новые IDs с severity, coverage оси, признаки лимитов."""
+def apply_review(state, axis, data, full_spec):
+    """Атомарно: dispositions всех OPEN IDs оси, repaired, новые IDs с severity, coverage оси."""
     if data["verdict"] == "BLOCKED_CONTEXT":
         out({"axis": axis, "verdict": "BLOCKED_CONTEXT", "blocker": data.get("blocker"), "stop": "blocked_context"})
         sys.exit(1)
     head, findings = state["head"], state.setdefault("findings", {})
+    asked = sorted((i for i, f in findings.items() if f["axis"] == axis), key=number)
     dispositions = {d["id"]: d for d in data.get("dispositions", [])}
-    missing = [i for i in asked if i not in dispositions or i not in findings]
+    missing = [i for i in asked if i not in dispositions]
     if missing:
-        raise Fail(f"нет explicit FIXED|OPEN либо записи для {','.join(missing)}: HUMAN_ATTENTION")
-    foreign = [i for i in asked if findings[i]["axis"] != axis]
-    if foreign:
-        raise Fail(f"{','.join(foreign)}: замечания другой оси, не {axis}")
+        raise Fail(f"нет explicit FIXED|OPEN для {','.join(missing)}: HUMAN_ATTENTION")
+    unknown = sorted(set(dispositions) - set(asked), key=number)
+    if unknown:
+        raise Fail(f"{','.join(unknown)}: не OPEN замечания оси {axis}: HUMAN_ATTENTION")
     fixed, still_open, new = [], [], []
     for fid in asked:
         if dispositions[fid]["state"] == "FIXED":
@@ -620,7 +615,7 @@ def prepare_review(ledger, axis):
 def cmd_review(a):
     ledger = ledger_dir(a.ledger)
     if a.prepare:
-        if a.role or a.ids or a.full_spec or a.file or a.triage or a.skip is not None:
+        if a.role or a.full_spec or a.file or a.triage or a.skip is not None:
             raise Fail("review --prepare принимает только --ledger и необязательный --axis")
         out(prepare_review(ledger, a.axis))
         return
@@ -628,8 +623,8 @@ def cmd_review(a):
         out(review_limits(load(ledger)))
         return
     if a.skip is not None:
-        if not a.axis:
-            raise Fail("--skip требует --axis")
+        if a.axis != "standards":
+            raise Fail("--skip только для --axis standards: Spec обязателен")
         with locked(ledger):
             state = load(ledger)
             state.setdefault("axes", {}).setdefault(a.axis, {})["skip"] = {"head": state["head"], "reason": a.skip}
@@ -640,8 +635,7 @@ def cmd_review(a):
         raise Fail("review: нужна --role либо --axis со --skip")
     data = read_json(a, a.role)
     axis = AXIS[a.role]
-    asked = [i for i in (a.ids or "").split(",") if i]
-    args = {"ids": asked, "full_spec": a.full_spec}
+    args = {"full_spec": a.full_spec}
     with locked(ledger):
         state = load(ledger)
         head = state["head"]
@@ -654,7 +648,7 @@ def cmd_review(a):
                 expected_base = review_base(state, axis)
                 if data.get("base") != expected_base:
                     raise Fail(f"base reviewer должен быть {expected_base}: coverage не обновлён")
-            result = apply_review(state, axis, data, asked, a.full_spec)
+            result = apply_review(state, axis, data, a.full_spec)
             record["handoff"] = store(ledger, state, a.role, data, args, result)
             save(ledger, state)
     out(result)
@@ -697,16 +691,14 @@ def cmd_gate(a):
             same_tree = git(cwd, "rev-parse", green["head"] + "^{tree}") == git(cwd, "rev-parse", head + "^{tree}")
             if not same_tree and not a.reuse:
                 raise Fail(f"reuse GREEN {green['head'][:12]}: дерево отличается, нужен proof")
-            state["gate"] = {"head": head, "verdict": "GREEN", "reuse_of": green["head"], "validated": True}
+            state["gate"] = {"head": head, "verdict": "GREEN", "reuse_of": green["head"]}
             if a.reuse:
                 state["gate"]["proof"] = a.reuse
             result = {"head": head, "verdict": "GREEN", "reuse_of": green["head"], "quality": quality(state)}
         else:
             if not head.startswith(data["head"]):
                 raise Fail(f"HEAD verifier {data['head'][:12]} != {head[:12]}: HUMAN_ATTENTION")
-            current = state.get("gate") or {}
-            cached = current.get("handoff") if data["verdict"] != "GREEN" or current.get("validated") else None
-            result = applied(ledger, cached, "verifier", data, {})
+            result = applied(ledger, (state.get("gate") or {}).get("handoff"), "verifier", data, {})
             if result is not None:
                 out(result)
                 return
@@ -716,8 +708,6 @@ def cmd_gate(a):
             elif data["verdict"] == "RED":
                 counters["consecutive_red"] = counters.get("consecutive_red", 0) + 1
             state["gate"] = {"head": head, "verdict": data["verdict"]}
-            if data["verdict"] == "GREEN":
-                state["gate"]["validated"] = True
             result = {"head": head, "verdict": data["verdict"], "consecutive_red": counters.get("consecutive_red", 0),
                       "quality": quality(state)}
             if data.get("failures"):
@@ -815,10 +805,10 @@ def cmd_integrate(a):
         task["state"], state["head"] = "INTEGRATED", tip
         del state["integrating"]
         save(ledger, state)
-    done = ("INTEGRATED", "REVIEWED")
     out({"task": a.task, "head": tip, "state": "INTEGRATED",
          "unblocked": sorted(name for name, other in tasks.items() if other.get("state") == "PENDING"
-                             and all(tasks.get(dep, {}).get("state") in done for dep in other.get("deps", [])))})
+                             and all(tasks.get(dep, {}).get("state") == "INTEGRATED"
+                                     for dep in other.get("deps", [])))})
 
 
 def cmd_cleanup(a):
@@ -828,10 +818,11 @@ def cmd_cleanup(a):
     untouched = (status == "RUNNING" and state.get("head") == state.get("base")
                  and not any(state.get(key) for key in ("candidate_intent", "integrating", "tasks", "worker"))
                  and not os.path.exists(os.path.join(ledger, "handoffs")))
-    if status != "COMPLETED" and not untouched:
-        raise Fail(f"cleanup только после COMPLETED либо для нетронутого запуска, сейчас {state.get('status')}")
+    if status != "COMPLETED" and not untouched and not a.reset:
+        raise Fail(f"cleanup только после COMPLETED либо для нетронутого запуска, сейчас {status}; "
+                   "сброс по решению человека — --reset")
     shutil.rmtree(ledger)
-    out({"removed": ledger})
+    out(dict({"removed": ledger}, **({"reset": True} if a.reset else {})))
 
 
 def main(argv=None):
@@ -872,8 +863,7 @@ def main(argv=None):
     p.add_argument("--not-applicable")
     for name in ("handoff", "review", "gate"):
         sub.choices[name].add_argument("--file")
-    for name in ("handoff", "review"):
-        sub.choices[name].add_argument("--ids")
+    sub.choices["handoff"].add_argument("--ids")
     p = add("finding", cmd_finding)
     p.add_argument("action", choices=("list", "severity", "close", "leave"))
     p.add_argument("ids", nargs="?")
@@ -881,13 +871,8 @@ def main(argv=None):
     p = add("integrate", cmd_integrate)
     p.add_argument("--task", required=True)
     p.add_argument("--cwd")
-    p = add("verify", cmd_verify, ledger=False)
-    p.add_argument("--cwd", required=True)
-    p.add_argument("--head", required=True)
-    p.add_argument("--base")
-    p.add_argument("--new-commit", action="store_true")
-    p.add_argument("--scope", action="append")
-    add("cleanup", cmd_cleanup)
+    p = add("cleanup", cmd_cleanup)
+    p.add_argument("--reset", action="store_true")
 
     args = parser.parse_args(argv)
     for stream in (sys.stdin, sys.stdout, sys.stderr):

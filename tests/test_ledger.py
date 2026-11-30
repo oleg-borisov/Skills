@@ -207,6 +207,12 @@ class RrTest(unittest.TestCase):
         self.rr("set", "--delete", "counters.retries")
         self.assertEqual(self.state()["counters"], {})
 
+    def test_set_keeps_numeric_branch_and_task_names_as_text(self):
+        self.rr("set", "merge_target=123456", "tasks.T1.branch=42", "task=7", "max_workers=3")
+        state = self.state()
+        self.assertEqual((state["merge_target"], state["tasks"]["T1"]["branch"], state["task"], state["max_workers"]),
+                         ("123456", "42", "7", 3))
+
     def test_get_without_paths_prints_summary_not_content(self):
         _, result = self.rr("get")
         self.assertEqual((result["findings"], result["quality"]), (0, "UNVERIFIED"))
@@ -233,7 +239,7 @@ class RrTest(unittest.TestCase):
         self.worker(head, role="reviser")
         code, result = self.review({"head": head, "verdict": "APPROVE", "dispositions": [
             {"id": fid, "state": "FIXED", "evidence": "e"} for fid in ("F1", "F2")
-        ]}, "--ids", "F1,F2")
+        ]})
         self.assertEqual(code, 0, result)
         _, projection = self.rr("get", f"repaired.{first}", f"repaired.{second}")
         self.assertEqual(projection, {
@@ -379,20 +385,25 @@ class RrTest(unittest.TestCase):
         code, error = self.worker(head, "--scope", "src", "--cwd", os.path.dirname(self.repo))
         self.assertEqual(code, 1, error)
 
-    def test_legacy_handoff_replay_preserves_applied_checkpoint(self):
-        head = self.commit("src/a.txt", "x")
-        self.assertEqual(self.worker(head)[0], 0)
-        before = self.state()
-        path = os.path.join(self.ledger, "handoffs", before["worker"] + ".json")
-        with open(path, encoding="utf-8") as file:
-            evidence = json.load(file)
-        evidence["args"] = {"task": None, "ids": []}
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(evidence, file)
-        code, error = self.worker(head)
-        self.assertEqual(code, 1, error)
-        self.assertIn("без cwd/scope", error)
-        self.assertEqual(self.state(), before)
+    def test_handoff_checks_unicode_paths_and_both_rename_endpoints(self):
+        head = self.commit("src/тест.txt", "x")
+        self.assertEqual(self.worker(head, "--scope", "src")[0], 0)
+        self.git("config", "diff.renames", "true")
+        self.git("mv", "a.txt", "src/moved.txt")
+        self.git("commit", "-qm", "rename")
+        moved = self.git("rev-parse", "HEAD")
+        code, result = self.worker(moved, "--scope", "src")
+        self.assertEqual(code, 1, result)
+        self.assertEqual((result["changed"], result["outside_scope"]), (2, ["a.txt"]))
+
+    def test_handoff_reports_every_problem(self):
+        self.commit("other/c.txt", "three")
+        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
+            fh.write("dirty")
+        code, result = self.worker(self.base, "--scope", "src/*")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(result["problems"]), 3, result)
+        self.assertEqual(result["outside_scope"], ["other/c.txt"])
 
     def test_handoff_scout_records_notes(self):
         code, result = self.rr("handoff", "--role", "scout", stdin=json.dumps({"notes": ["n/a.md"]}))
@@ -480,7 +491,7 @@ class RrTest(unittest.TestCase):
         self.worker(head, "--ids", "F1,F2", role="reviser")
         code, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
             {"id": "F1", "state": "FIXED", "evidence": "e"}, {"id": "F2", "state": "OPEN", "evidence": "e"}]},
-            "--ids", "F1,F2", "--full-spec")
+            "--full-spec")
         self.assertEqual(code, 0, result)
         self.assertEqual((result["fixed"], result["open"], result["critical"]), (["F1"], ["F2"], ["F2"]))
         state = self.state()
@@ -492,7 +503,7 @@ class RrTest(unittest.TestCase):
     def test_review_without_requested_disposition_changes_nothing(self):
         self.review({"head": self.base, "verdict": "FINDINGS", "findings": [self.finding()]})
         before = self.state()
-        code, error = self.review({"head": self.base, "verdict": "APPROVE"}, "--ids", "F1")
+        code, error = self.review({"head": self.base, "verdict": "APPROVE"})
         self.assertEqual(code, 1)
         self.assertIn("HUMAN_ATTENTION", error)
         self.assertEqual(self.state(), before)
@@ -514,7 +525,7 @@ class RrTest(unittest.TestCase):
         self.review({"head": self.base, "verdict": "FINDINGS", "findings": [self.finding()]})
         code, error = self.review({"head": self.base, "verdict": "APPROVE",
                                    "dispositions": [{"id": "F1", "state": "FIXED", "evidence": "e"}]},
-                                  "--ids", "F1", role="standards-reviewer")
+                                  role="standards-reviewer")
         self.assertEqual(code, 1)
         self.assertIn("F1", error)
         self.assertIn("F1", self.state()["findings"])
@@ -527,8 +538,8 @@ class RrTest(unittest.TestCase):
         self.assertEqual(sorted(self.state()["findings"]), ["F1"])
         delta = {"head": self.base, "verdict": "FINDINGS",
                  "dispositions": [{"id": "F1", "state": "OPEN", "evidence": "e"}]}
-        self.review(delta, "--ids", "F1")
-        self.review(delta, "--ids", "F1")
+        self.review(delta)
+        self.review(delta)
         self.assertEqual(self.state()["findings"]["F1"]["no_progress"], 1)
 
     def test_review_standards_uses_own_axis(self):
@@ -543,14 +554,14 @@ class RrTest(unittest.TestCase):
             head = self.commit(f"r{round_}.txt", "x")
             self.worker(head, "--ids", "F1", role="reviser")
             _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
-                {"id": "F1", "state": "OPEN", "evidence": f"e{round_}"}]}, "--ids", "F1")
+                {"id": "F1", "state": "OPEN", "evidence": f"e{round_}"}]})
         self.assertNotIn("stop", result)
         self.assertEqual(self.rr("review", "--triage")[1]["stop"], "no_progress")
         self.rr("set", "counters.critical_iterations=4", "findings.F1.no_progress=0")
         head = self.commit("r9.txt", "x")
         self.worker(head, role="reviser")
         _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
-            {"id": "F1", "state": "OPEN", "evidence": "e9"}]}, "--ids", "F1")
+            {"id": "F1", "state": "OPEN", "evidence": "e9"}]})
         self.assertNotIn("stop", result)
         self.assertEqual(self.rr("review", "--triage")[1]["stop"], "critical_limit")
 
@@ -561,7 +572,7 @@ class RrTest(unittest.TestCase):
         head = self.commit("b.txt", "two")
         self.worker(head, role="reviser")
         _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
-            {"id": "F1", "state": "OPEN", "evidence": "e"}]}, "--ids", "F1", role="standards-reviewer")
+            {"id": "F1", "state": "OPEN", "evidence": "e"}]}, role="standards-reviewer")
         self.assertNotIn("minor_limit", result)
         _, triage = self.rr("review", "--triage")
         self.assertTrue(triage["minor_limit"])
@@ -576,12 +587,15 @@ class RrTest(unittest.TestCase):
         self.worker(head, "--ids", "F1,F2", role="reviser")
         for role, fid in (("spec-reviewer", "F1"), ("standards-reviewer", "F2")):
             code, result = self.review({"head": head, "verdict": "APPROVE", "dispositions": [
-                {"id": fid, "state": "FIXED", "evidence": "e"}]}, "--ids", fid, role=role)
+                {"id": fid, "state": "FIXED", "evidence": "e"}]}, role=role)
             self.assertEqual(code, 0, result)
             self.assertNotIn("stop", result)
         self.assertEqual(self.rr("review", "--triage"), (0, {"critical": []}))
 
     def test_review_skip_marks_axis_covered_for_current_head_only(self):
+        code, error = self.rr("review", "--axis", "spec", "--skip", "нет")
+        self.assertEqual(code, 1)
+        self.assertIn("Spec обязателен", error)
         code, result = self.rr("review", "--axis", "standards", "--skip", "правил нет")
         self.assertEqual(code, 0, result)
         self.review({"head": self.base, "verdict": "APPROVE"})
@@ -696,16 +710,11 @@ class RrTest(unittest.TestCase):
         self.assertEqual(self.review({"head": self.base, "verdict": "APPROVE"})[0], 1)
         self.assertEqual(self.quality(), "UNVERIFIED")
 
-    def test_gate_revalidates_legacy_green_before_reuse(self):
+    def test_gate_reuse_rejects_failed_evidence(self):
         self.approve_all(self.base)
         code, result = self.gate({"head": self.base, "verdict": "GREEN", "checks": [{"cmd": "t", "result": "ok"}]})
         self.assertEqual(code, 0, result)
-        self.rr("set", "--delete", "gate.validated")
-        self.assertEqual(self.quality(), "UNVERIFIED")
         self.assertEqual(self.rr("gate", "--reuse")[0], 0)
-        self.assertEqual(self.quality(), "GREEN")
-        self.rr("set", "--delete", "gate.validated")
-
         with open(result["ref"], encoding="utf-8") as file:
             evidence = json.load(file)
         evidence["checks"][0]["result"] = "FAIL"
@@ -713,7 +722,7 @@ class RrTest(unittest.TestCase):
             json.dump(evidence, file)
         code, error = self.rr("gate", "--reuse")
         self.assertEqual(code, 1, error)
-        self.assertEqual(self.quality(), "UNVERIFIED")
+        self.assertIn("непригоден", error)
 
     def test_gate_uses_queue_candidate_checkout_without_moving_pr_source(self):
         source = self.commit("source.txt", "own")
@@ -771,14 +780,14 @@ class RrTest(unittest.TestCase):
         self.assertEqual((code, result["quality"]), (0, "GREEN"))
         self.assertEqual(self.state()["green"]["head"], self.base)
 
-    def test_quality_with_tasks_needs_all_reviewed_and_full_spec(self):
-        self.rr("set", 'tasks.T1={"state":"INTEGRATED"}')
+    def test_quality_with_tasks_needs_all_integrated_and_full_spec(self):
+        self.rr("set", 'tasks.T1={"state":"INTEGRATED"}', 'tasks.T2={"state":"READY_TO_INTEGRATE"}')
         self.approve_all(self.base)
         self.gate({"head": self.base, "verdict": "GREEN", "checks": [{"cmd": "t", "result": "ok"}]})
         self.assertEqual(self.quality(), "UNVERIFIED")
-        self.rr("set", "tasks.T1.state=REVIEWED")
-        self.assertEqual(self.quality(), "UNVERIFIED")
         self.review({"head": self.base, "verdict": "APPROVE", "blocker": "full"}, "--full-spec")
+        self.assertEqual(self.quality(), "UNVERIFIED")
+        self.rr("set", "tasks.T2.state=INTEGRATED")
         self.assertEqual(self.quality(), "GREEN")
 
     # finding
@@ -800,38 +809,6 @@ class RrTest(unittest.TestCase):
         state = self.state()
         self.assertEqual([entry["id"] for entry in state["human_dispositions"]], ["F3", "F4"])
         self.assertEqual(state["left"], [{"id": "F1", "axis": "spec", "location": "docs/a.md", "fix": "f"}])
-
-    # verify
-
-    def test_verify_accepts_clean_new_commit_in_scope(self):
-        head = self.commit("src/b.txt", "two")
-        code, result = run("verify", "--cwd", self.repo, "--head", head, "--base", self.base, "--new-commit",
-                           "--scope", "src")
-        self.assertEqual((code, result["ok"], result["changed"]), (0, True, 1))
-
-    def test_verify_preserves_unicode_paths_and_checks_both_rename_endpoints(self):
-        path = "src/тест.txt"
-        head = self.commit(path, "x")
-        args = ("verify", "--cwd", self.repo, "--scope", "src")
-        self.assertEqual(run(*args, "--head", head, "--base", self.base)[0], 0)
-        self.git("config", "diff.renames", "true")
-        self.git("mv", "a.txt", "src/moved.txt")
-        self.git("commit", "-qm", "rename")
-        moved = self.git("rev-parse", "HEAD")
-        code, result = run(*args, "--head", moved, "--base", head)
-        self.assertEqual(code, 1, result)
-        self.assertEqual((result["changed"], result["outside_scope"]), (2, ["a.txt"]))
-
-    def test_verify_reports_every_problem(self):
-        head = self.commit("other/c.txt", "three")
-        with open(os.path.join(self.repo, "a.txt"), "w", encoding="utf-8") as fh:
-            fh.write("dirty")
-        code, result = run("verify", "--cwd", self.repo, "--head", self.base, "--base", head, "--new-commit",
-                           "--scope", "src/*")
-        self.assertEqual(code, 1)
-        self.assertEqual(len(result["problems"]), 3, result)
-        code, result = run("verify", "--cwd", self.repo, "--head", head, "--base", self.base, "--scope", "src/*")
-        self.assertEqual(result["outside_scope"], ["other/c.txt"])
 
     # integrate
 
@@ -947,6 +924,16 @@ class RrTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse(os.path.exists(self.ledger))
         self.assertTrue(os.path.isdir(os.path.dirname(self.ledger)))
+
+    def test_cleanup_reset_removes_stopped_run_and_allows_new_init(self):
+        self.worker(self.commit("b.txt", "two"))
+        self.rr("set", "status=STOPPED_BY_HUMAN")
+        self.assertEqual(run("init", "--ledger", self.ledger + "-2", "task=T-1")[0], 1)
+        code, result = self.rr("cleanup", "--reset")
+        self.assertEqual((code, result.get("reset")), (0, True), result)
+        self.assertFalse(os.path.exists(self.ledger))
+        code, result = run("init", "--ledger", self.ledger, "task=T-1")
+        self.assertEqual(code, 0, result)
 
 
 if __name__ == "__main__":

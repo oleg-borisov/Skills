@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 ## Запуск
 
-1. `ledger.py init` по протоколу в текущем checkout с `mode=planning`: BASE = HEAD до правок. Ledger в исходном checkout, `.scratch/spec-delivery/<run>/`; run — имя рабочей ветки запуска по repo conventions/task ID с заменой `/` на `-`. Для одной спеки используй текущую task-ветку либо имя планируемой task-ветки; для явно заданного графа — имя планируемой integration-ветки. Сохраняй путь при выборе режима.
+1. `ledger.py init` по протоколу в текущем checkout с `mode=planning`: BASE = HEAD до правок. Ledger в исходном checkout, `.scratch/spec-delivery/<run>/`; run — ID задачи запуска, без ID — имя spec-файла без расширения, `/` замени на `-`. Путь не зависит от режима и не меняется до конца запуска.
 2. Прочитай spec и явно связанные задачи по tracker protocol. Нужны проверяемые acceptance criteria и для кода — согласованные test seams; для docs достаточно наблюдаемой документальной цели. Неясные требования, связи или blockers → HUMAN_ATTENTION. Явно заданный граф либо готовая нарезка в spec/трекере → сохрани `mode=graph` и прочитай [реализацию графа](references/graph.md). Спека без нарезки → сохрани `mode=single` и выполни шаг ниже. Новые записи в трекере из спеки не создавай.
 3. Одна спека считается одной задачей. Работай в текущем checkout: если текущая ветка не task-ветка, создай task-ветку по repo conventions/task ID, прежняя ветка — цель merge. Для текущей task-ветки цель возьми из аргументов либо уточни по протоколу. Сохрани ветку и цель merge в ledger, окружение сохраняй до reconciliation. Выполни условный Exploration и tracker activation. Следующее действие — fresh implementer с spec_refs и `{base_sha: BASE, head_sha: BASE}`. Прими его handoff через `ledger.py handoff`.
 
@@ -20,4 +20,4 @@ disable-model-invocation: true
 
 ## Done
 
-Coverage обеих осей актуально и OPEN findings нет → для графа одним `ledger.py set` отметь все выполненные задачи REVIEWED. Прочитай [verify](references/verify.md) и проверь весь результат. RED repair графа выполняется в integration с refs затронутой области и без возврата к планировщику. После GREEN прочитай [завершение](references/completion.md) и выполни применимый маршрут merge.
+Coverage обеих осей актуально и OPEN findings нет → прочитай [verify](references/verify.md) и проверь весь результат. RED repair графа выполняется в integration с refs затронутой области и без возврата к планировщику. После GREEN прочитай [завершение](references/completion.md) и выполни применимый маршрут merge.

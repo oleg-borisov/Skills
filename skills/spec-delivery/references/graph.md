@@ -6,17 +6,17 @@
 
 ## Ledger
 
-Дополнительно к общему state: `integration.{cwd,branch}`, parent, max_workers, `tasks.<ID>.{deps,write_scope,state,cwd,branch,base,head}`, текущий owner/liveness задачи и evidence завершённых prerequisites. Граф хранится один раз. Head запуска — integration HEAD.
+Дополнительно к общему state: `integration.{cwd,branch}`, max_workers, `tasks.<ID>.{deps,write_scope,state,cwd,branch,base,head}`, текущий owner/liveness задачи и evidence завершённых prerequisites. Граф хранится один раз. Head запуска — integration HEAD.
 
 ## 0. План
 
 1. Сверь criteria, test seams, статусы, комментарии и зависимости задач по spec и tracker. Циклы, неизвестные связи/статусы, конфликт источников или непроверяемый blocker → HUMAN_ATTENTION. У завершённых/внешних prerequisites нужен код в BASE или подтверждающее evidence: одного tracker-статуса недостаточно. Сохрани их evidence отдельно; в `tasks` и внутренних `deps` оставь только задачи, которые ещё нужно выполнить. Все задачи завершены → отчёт без workers и cleanup нетронутого журнала по протоколу.
 2. По умолчанию `max_workers` равен максимальному числу исполнителей, которое поддерживают доступные слоты хоста и ресурсы. Если пользователь задал лимит, используй его в пределах этой ёмкости. Назначь write_scope задач по tickets/standards/notes, включая tests/fixtures/generated outputs. Сериализуй задачи с пересекающимися/неизвестными scopes или общими test resources через locks при dispatch. Подтверждённые особенности запуска checks сохрани один раз в plan/notes.
-3. Host не адресует worktrees → BLOCKED_UNSUPPORTED_HOST. Цель merge (parent) — из аргументов либо текущая ветка исходного checkout. Создай integration worktree/ветку от BASE, имена по repo conventions/primary task ID; одним `ledger.py set` сохрани integration, parent, merge_target, max_workers и tasks в PENDING. Покажи graph/scopes/max_workers/integration/parent и работай без ожидания подтверждения; изменение требований/графа по ходу решает человек. Выполни условный Exploration по протоколу. Dispatch задаёт абсолютный cwd, branch, expected HEAD и назначение; все worker операции только в этом cwd.
+3. Host не адресует worktrees → BLOCKED_UNSUPPORTED_HOST. Цель merge (`merge_target`) — из аргументов либо текущая ветка исходного checkout. Создай integration worktree/ветку от BASE, имена по repo conventions/primary task ID; одним `ledger.py set` сохрани integration, merge_target, max_workers и tasks в PENDING. Покажи graph/scopes/max_workers/integration/merge_target и работай без ожидания подтверждения; изменение требований/графа по ходу решает человек. Выполни условный Exploration по протоколу. Dispatch задаёт абсолютный cwd, branch, expected HEAD и назначение; все worker операции только в этом cwd.
 
 ## 1. Schedule → Implement → Integrate
 
-Состояния `tasks.<ID>.state`: PENDING → RUNNING → READY_TO_INTEGRATE → INTEGRATED → REVIEWED. Неполный/blocked handoff state не продвигает. Frontier: PENDING с INTEGRATED/REVIEWED predecessors (`unblocked` в ответе `ledger.py integrate`), подтверждённо завершёнными внешними blockers и свободным write_scope. Предпочитай разблокирующие больше задач, затем ID/path; работающий независимый worker не задерживает ready задачу.
+Состояния `tasks.<ID>.state`: PENDING → RUNNING → READY_TO_INTEGRATE → INTEGRATED. Неполный/blocked handoff state не продвигает. Frontier: PENDING с INTEGRATED predecessors (`unblocked` в ответе `ledger.py integrate`), подтверждённо завершёнными внешними blockers и свободным write_scope. Предпочитай разблокирующие больше задач, затем ID/path; работающий независимый worker не задерживает ready задачу.
 
 При первом dispatch и после каждой интеграции заполняй доступные slots задачами из frontier в пределах `max_workers`. До интеграции всех задач повторяй:
 
@@ -42,4 +42,4 @@ Frontier пуст, workers нет, PENDING остались → HUMAN_ATTENTION.
 
 После первой интеграции создай один draft PR, только если PR запрошен или обязателен repo/tracker workflow. Проверь существующий PR/base/head; closing refs — по tracker. Сохрани URL/result, не создавай повторно при recovery; прикрепи PR к диалогу, если host поддерживает. Draft не закрывает tickets и не становится ready до Done.
 
-Все задачи INTEGRATED → перейди к общему Review в [SKILL.md](../SKILL.md). REVIEWED подтверждает покрытие ревью; итоговое качество и tracker completion требуют отдельного завершения.
+Все задачи INTEGRATED → перейди к общему Review в [SKILL.md](../SKILL.md). Итоговое качество и tracker completion требуют отдельного завершения.

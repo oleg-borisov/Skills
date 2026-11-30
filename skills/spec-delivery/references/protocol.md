@@ -22,7 +22,7 @@ Tracker: API/статусы только из `docs/agents/issue-tracker.md`. Д
 
 ## Запуск без остановок
 
-Первое действие — `ledger.py init`, до чтения tickets и ранних выходов. Отказ из-за существующего запуска → предложи resume/reset; без решения не удаляй и не повторяй реализацию. Ранний выход без работы → `ledger.py cleanup` нетронутого журнала.
+Первое действие — `ledger.py init`, до чтения tickets и ранних выходов. Отказ из-за существующего запуска → предложи resume/reset; без решения не удаляй и не повторяй реализацию. Reset — `ledger.py cleanup --reset` указанного в отказе журнала, затем повтори `init`. Ранний выход без работы → `ledger.py cleanup` нетронутого журнала.
 
 Вызов навыка — согласие человека на завершающие действия: merge в цель при quality GREEN по правилам выбранного режима, tracker completion и удаление созданных запуском worktrees. Отказ из аргументов сохрани при init (`consent.merge=false`, `consent.tracker=false`, `consent.worktrees=false`): такое действие требует вопроса в Done. Известную при init цель передай в `--target`, иначе запиши в `merge_target` до первого worker. Текущая ветка — task-ветка, если её имя содержит ID задачи запуска. Push и перевод PR в ready — только когда их требует repo workflow или tracker; слияние PR остаётся за человеком/CI. План и ход работы показывай без ожидания подтверждения; явная directive человека имеет приоритет над умолчаниями.
 
@@ -36,12 +36,11 @@ State, handoffs и findings меняет только controller и только
 - `ledger.py get --ledger <dir> [path…]` и `ledger.py set --ledger <dir> path=json… [--delete path]` — нужные поля и атомарная запись; path через точку. `quality` (UNVERIFIED|GREEN) вычисляет CLI для текущего head; status COMPLETED требует GREEN; `head=<rev>` записывай после rebase/merge вне worker. Смена `review_target` или переход на HEAD вне истории прежнего кандидата сбрасывает coverage обеих осей. Зафиксированный `review_target` должен входить в историю нового HEAD.
 - `ledger.py handoff --ledger <dir> --role implementer|reviser|scout [--task <ID>] [--ids F1,F2] [--scope <путь|glob>…]` — сверяет HEAD, чистоту, ancestry, новый commit и пути против write_scope; продвигает head запуска либо задачи, объединяет standards, по `--ids` reviser считает итерации repair. Blocker допускает отсутствие commit и dirty.
 - `ledger.py review --ledger <dir> --prepare [--axis spec|standards]` — готовит входы reviewers и возвращает пути к временным файлам. State не меняет. Порядок работы с файлами — в [Review](review.md#review).
-- `ledger.py review --ledger <dir> --role spec-reviewer|standards-reviewer [--ids F1,F2] [--full-spec]` — сверяет head, base от зафиксированной цели и ось IDs; атомарно: dispositions, repaired, новые IDs с severity, coverage оси; возвращает fixed/open/new/critical/quality. `ledger.py review --axis <spec|standards> --skip <reason>` — ось NOT_APPLICABLE. `ledger.py review --ledger <dir> --triage` — лимиты по итогам принятого раунда.
+- `ledger.py review --ledger <dir> --role spec-reviewer|standards-reviewer [--full-spec]` — сверяет head, base от зафиксированной цели и explicit FIXED|OPEN по каждому OPEN ID оси; атомарно: dispositions, repaired, новые IDs с severity, coverage оси; возвращает fixed/open/new/critical/quality. `ledger.py review --axis standards --skip <reason>` — Standards NOT_APPLICABLE; Spec не пропускается. `ledger.py review --ledger <dir> --triage` — лимиты по итогам принятого раунда.
 - `ledger.py gate --ledger <dir>` — verdict verifier, счётчик RED, последний полный GREEN; возвращает ref handoff для gate_path. `ledger.py gate --reuse [<proof>]` и `ledger.py gate --not-applicable <reason>` — решения controller по verify.
 - `ledger.py finding --ledger <dir> list | severity <IDs> <BLOCKER|MAJOR|MINOR> | close <IDs> <reason> | leave <IDs>` — severity, закрытие с причиной, оставленные MINOR.
 - `ledger.py integrate --ledger <dir> --task <ID>` — режим graph: merge READY задачи в integration.
-- `ledger.py verify --cwd <cwd> --head <sha> [--base <sha>] [--new-commit] [--scope <путь|glob>…]` — сверка Git вне handoff.
-- `ledger.py cleanup --ledger <dir>` — удаление каталога запуска при status COMPLETED либо нетронутого запуска.
+- `ledger.py cleanup --ledger <dir> [--reset]` — удаление каталога запуска при status COMPLETED либо нетронутого запуска. `--reset` удаляет журнал в любом статусе: только reset по решению человека после подтверждённого выхода workers. Код, ветки и worktrees не трогает.
 
 Каталог ledger принадлежит одному запуску: handoffs, notes и управляемые логи — под ним, штатные build outputs — на своих местах; workers получают абсолютные пути. Лимиты итераций и RED ведёт CLI (`LIMITS` в ledger.py).
 
@@ -53,4 +52,4 @@ Resume, неизвестный исход операции, сбой worker ил
 
 ## Фазы
 
-При входе в Review → Triage → Revise прочитай [review](review.md); перед Verify и завершением — [verify](verify.md). Читай файл при входе в фазу, не заранее; после сжатия контекста перечитай файл текущей фазы.
+При входе в Review → Triage → Revise прочитай [review](review.md); перед Verify — [verify](verify.md); перед merge и завершением — [completion](completion.md). Читай файл при входе в фазу, не заранее; после сжатия контекста перечитай файл текущей фазы.
