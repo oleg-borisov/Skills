@@ -23,13 +23,13 @@ class RenderAgentsTest(unittest.TestCase):
         stage = Path(result["stage"])
         self.addCleanup(shutil.rmtree, stage)
         self.assertEqual(ROOT / ".tmp", stage.parent)
-        self.assertEqual(6, len(result["files"]))
+        self.assertEqual(5, len(result["files"]))
         return stage
 
     def test_codex_renders_thin_profiles_with_tier_defaults_and_overrides(self):
         with tempfile.TemporaryDirectory() as destination:
             stage = self.render("codex", "--install-dir", destination,
-                                "--model", "reviser=custom-model")
+                                "--model", "writer=custom-model")
             self.assertFalse(list(Path(destination).iterdir()))
         with (stage / "spec-reviewer.toml").open(encoding="utf-8") as profile:
             fields = dict(line.rstrip().split(" = ", 1) for line in profile)
@@ -40,7 +40,7 @@ class RenderAgentsTest(unittest.TestCase):
         contract = ROOT / "skills/spec-delivery/references/roles/spec-reviewer.md"
         self.assertIn(str(contract), instructions)
         self.assertNotIn("## Output", instructions)
-        self.assertIn('model = "custom-model"', (stage / "reviser.toml").read_text("utf-8"))
+        self.assertIn('model = "custom-model"', (stage / "writer.toml").read_text("utf-8"))
         self.assertIn('sandbox_mode = "workspace-write"', (stage / "scout.toml").read_text("utf-8"))
         self.assertIn('sandbox_mode = "workspace-write"', (stage / "verifier.toml").read_text("utf-8"))
 
@@ -93,7 +93,7 @@ class RenderAgentsTest(unittest.TestCase):
                         self.assertIn("readonly: true", reviewer)
                         self.assertNotIn("model:", reviewer)
                     if host == "qoder":
-                        writer = (stage / "implementer.md").read_text("utf-8")
+                        writer = (stage / "writer.md").read_text("utf-8")
                         self.assertIn("disallowedTools:\n  - Agent", writer)
             self.assertFalse(list(root.iterdir()))
 

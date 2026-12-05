@@ -21,8 +21,8 @@
 При первом dispatch и после каждой интеграции заполняй доступные slots задачами из frontier в пределах `max_workers`. До интеграции всех задач повторяй:
 
 1. Примени directives, проверь blockers, создай task worktree/ветку от текущего integration HEAD; одним `ledger.py set` сохрани cwd/branch/base задачи, owner и RUNNING. Нет slots → событийное ожидание любого worker.
-2. Tracker activation по протоколу. Fresh implementer получает spec_refs ticket/общих контрактов, `{base_sha: base, head_sha: base}` задачи, directives_path с write_scope и refs. Общий API/schema требует targeted checks затронутых consumers/fixtures, состав определяет worker.
-3. Прими handoff: `ledger.py handoff --role implementer --task <ID>` сверяет cwd/head, ancestry base, чистоту и пути со scope. Успех → READY_TO_INTEGRATE; blocker возвращает RUNNING и блокирует интеграцию, включая conflict repair. Scope request — правила ниже/recovery.
+2. Tracker activation по протоколу. Fresh writer получает spec_refs ticket/общих контрактов, `{base_sha: base, head_sha: base}` задачи, directives_path с write_scope и refs. Общий API/schema требует targeted checks затронутых consumers/fixtures, состав определяет worker.
+3. Прими handoff: `ledger.py handoff --role writer --task <ID>` сверяет cwd/head, ancestry base, чистоту и пути со scope. Успех → READY_TO_INTEGRATE; blocker возвращает RUNNING и блокирует интеграцию, включая conflict repair. Scope request — правила ниже/recovery.
 4. Последовательно включай READY задачи: `ledger.py integrate --task <ID>` — обычный merge точного head задачи в чистый integration → INTEGRATED, новый head запуска; scope свободен. `conflict` → раздел ниже.
 5. Немедленно пересчитай frontier. Базы работающих workers не меняй; синхронизируй только при конфликте. Нет gate/review на каждый ticket.
 
@@ -30,13 +30,13 @@ Frontier пуст, workers нет, PENDING остались → HUMAN_ATTENTION.
 
 ### Расширение scope
 
-До выхода за пути worker завершает turn с `blocker: {reason,paths}`, фактическим head/checks, сохраняя незавершённые правки без commit. Scope остаётся занят. Controller уточняет пути без вопроса, если criteria прежние и нет пересечений/неизвестных ресурсов: обнови write_scope задачи, докажи выход turn/subprocesses, продолжи того же implementer в том же cwd/HEAD с delta directives. Нет continuation → fresh worker со сменой владельца по recovery.
+До выхода за пути worker завершает turn с `blocker: {reason,paths}`, фактическим head/checks, сохраняя незавершённые правки без commit. Scope остаётся занят. Controller уточняет пути без вопроса, если criteria прежние и нет пересечений/неизвестных ресурсов: обнови write_scope задачи, докажи выход turn/subprocesses, продолжи того же writer в том же cwd/HEAD с delta directives. Нет continuation → fresh worker со сменой владельца по recovery.
 
 Пересечение/неизвестные границы → останови dispatch/merges, дождись writers. Разрешены последовательные интеграции уже завершённых задач в прежнем подтверждённом scope для освобождения locks; затем пересчитай locks. Неразрешённое пересечение → HUMAN_ATTENTION; новые требования/graph решает человек, спорный результат не интегрируй.
 
 ### Конфликт
 
-`ledger.py integrate` сам прерывает merge и оставляет чистый integration tip. Заморозь merges/dispatch; другие workers могут закончить ветки. Fresh implementer в завершённом task worktree получает pinned integration tip, spec/standards затронутых задач, base/head задачи и directives: merge tip в task, product conflict repair, formatter/targeted checks/commit. Его handoff принимай с `--scope "*"`: merge приносит чужие пути; затем повтори `ledger.py integrate`. Две неудачные repair attempts задачи или конфликт требований → HUMAN_ATTENTION; иначе продолжи Schedule.
+`ledger.py integrate` сам прерывает merge и оставляет чистый integration tip. Заморозь merges/dispatch; другие workers могут закончить ветки. Fresh writer в завершённом task worktree получает pinned integration tip, spec_refs затронутых задач, base/head задачи и directives: merge tip в task, product conflict repair, formatter/targeted checks/commit. Его handoff принимай с `--scope "*"`: merge приносит чужие пути; затем повтори `ledger.py integrate`. Две неудачные repair attempts задачи или конфликт требований → HUMAN_ATTENTION; иначе продолжи Schedule.
 
 ### Draft PR
 

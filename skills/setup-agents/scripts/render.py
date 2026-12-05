@@ -11,7 +11,7 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[1]
-ROLES = ("implementer", "verifier", "standards-reviewer", "spec-reviewer", "reviser", "scout")
+ROLES = ("writer", "verifier", "standards-reviewer", "spec-reviewer", "scout")
 READ_ONLY = {"verifier", "standards-reviewer", "spec-reviewer"}
 TARGETS = {
     "antigravity": ".gemini/config/plugins/serenity-agents/agents",

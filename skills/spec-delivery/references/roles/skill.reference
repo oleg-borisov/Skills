@@ -1,10 +1,11 @@
-implementer:
+writer:
   based_on: ~/.agents/skills/implement/SKILL.md
   checked: 2026-08-26
   intentional_deltas:
     - no embedded code-review
     - no full-suite gate
     - phase-scoped output and commit
+    - merged with reviser into single writer role
 
 standards-reviewer:
   based_on: ~/.agents/skills/code-review/SKILL.md

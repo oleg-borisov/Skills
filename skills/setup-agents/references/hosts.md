@@ -29,4 +29,4 @@ Allowlist файловых инструментов и поле sandbox зави
 
 ## Разовая очистка OpenCode
 
-Если `opencode.json` содержит старые `agents.<name>.model`, сначала сделай резервную копию и затем убери только эти поля у `implementer`, `verifier`, `standards-reviewer`, `spec-reviewer`, `reviser` и `scout`. Пустые определения можно удалить. Проверь пользовательский и текущий проектный конфиг, включая `opencode.jsonc`. Сохрани остальные поля.
+Если `opencode.json` содержит старые `agents.<name>.model`, сначала сделай резервную копию и затем убери только эти поля у `writer`, `verifier`, `standards-reviewer`, `spec-reviewer` и `scout`. Пустые определения можно удалить. Проверь пользовательский и текущий проектный конфиг, включая `opencode.jsonc`. Сохрани остальные поля.

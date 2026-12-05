@@ -69,7 +69,7 @@ class RrTest(unittest.TestCase):
     def quality(self):
         return self.rr("get", "quality")[1]["quality"]
 
-    def worker(self, head, *extra, role="implementer", **fields):
+    def worker(self, head, *extra, role="writer", **fields):
         data = dict({"head": head, "checks": [{"cmd": "t", "result": "ok"}]}, **fields)
         return self.rr("handoff", "--role", role, *extra, stdin=json.dumps(data))
 
@@ -236,7 +236,7 @@ class RrTest(unittest.TestCase):
             self.finding(location="criterion 2", file=second),
         ]})
         head = self.commit("b.txt", "repair")
-        self.worker(head, role="reviser")
+        self.worker(head, role="writer")
         code, result = self.review({"head": head, "verdict": "APPROVE", "dispositions": [
             {"id": fid, "state": "FIXED", "evidence": "e"} for fid in ("F1", "F2")
         ]})
@@ -288,21 +288,21 @@ class RrTest(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual([name for name in os.listdir(self.ledger) if name.endswith(".tmp")], [])
 
-    # handoff: implementer / reviser / scout
+    # handoff: writer / scout
 
     def test_handoff_extracts_json_from_text_with_braces(self):
         head = self.commit("src/b.txt", "two")
         data = {"head": head, "checks": [{"cmd": "t", "result": "ok"}]}
-        code, result = self.rr("handoff", "--role", "implementer",
+        code, result = self.rr("handoff", "--role", "writer",
                                stdin="Итог {см. ниже}:\n" + json.dumps(data) + "\nПримечание: {scope}\n")
         self.assertEqual(code, 0, result)
         self.assertEqual((result["head"], result["checks"], result["changed"]), (head, 1, 1))
-        self.assertEqual(os.listdir(os.path.join(self.ledger, "handoffs")), ["implementer-1.json"])
+        self.assertEqual(os.listdir(os.path.join(self.ledger, "handoffs")), ["writer-1.json"])
         self.assertEqual(self.state()["head"], head)
 
     def test_handoff_rejects_missing_field(self):
         head = self.commit("b.txt", "two")
-        code, error = self.rr("handoff", "--role", "implementer", stdin=json.dumps({"head": head}))
+        code, error = self.rr("handoff", "--role", "writer", stdin=json.dumps({"head": head}))
         self.assertEqual(code, 1)
         self.assertIn("checks", error)
         self.assertEqual(self.state()["head"], self.base)
@@ -336,19 +336,11 @@ class RrTest(unittest.TestCase):
         self.assertEqual((code, second), (0, first))
         self.assertEqual(self.state(), before)
 
-    def test_handoff_collects_standards_union(self):
-        head = self.commit("b.txt", "two")
-        _, result = self.worker(head, standards_files=["AGENTS.md", "docs/style.md"])
-        self.assertEqual(result["standards"], ["AGENTS.md", "docs/style.md"])
-        head = self.commit("c.txt", "three")
-        _, result = self.worker(head, role="reviser", standards_files=["app/AGENTS.md", "AGENTS.md"])
-        self.assertEqual(result["standards"], ["AGENTS.md", "app/AGENTS.md", "docs/style.md"])
-
     def test_handoff_counts_repair_iterations_and_flags_rejected_critical(self):
         self.review({"head": self.base, "verdict": "FINDINGS", "findings": [
             self.finding(), self.finding("partial", scope="outside")]})
         head = self.commit("b.txt", "two")
-        code, result = self.worker(head, "--ids", "F1,F2", role="reviser",
+        code, result = self.worker(head, "--ids", "F1,F2", role="writer",
                                    rejected=[{"id": "F1", "evidence": "противоречит #2"}])
         self.assertEqual(code, 0, result)
         self.assertEqual((result["rejected"], result["stop"]), (["F1"], "critical_rejected"))
@@ -356,7 +348,7 @@ class RrTest(unittest.TestCase):
         self.assertEqual(state["counters"]["critical_iterations"], 1)
         self.assertEqual(state["findings"]["F1"]["rejected"], "противоречит #2")
         head = self.commit("c.txt", "three")
-        self.worker(head, "--ids", "F2", role="reviser")
+        self.worker(head, "--ids", "F2", role="writer")
         self.assertEqual(self.state()["counters"], {"critical_iterations": 1, "minor_iterations": 1})
 
     def test_handoff_for_task_checks_worktree_base_and_scope(self):
@@ -456,7 +448,7 @@ class RrTest(unittest.TestCase):
         self.assertEqual(self.review(current)[0], 0)
 
         repaired = self.commit("own.txt", "repair")
-        self.assertEqual(self.worker(repaired, role="reviser")[0], 0)
+        self.assertEqual(self.worker(repaired, role="writer")[0], 0)
         self.assertEqual(self.review(dict(current, head=repaired))[0], 1)
         self.assertEqual(self.review(dict(current, head=repaired, base=head))[0], 0)
 
@@ -478,7 +470,6 @@ class RrTest(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual([(n["id"], n["severity"]) for n in result["new"]],
                          [("F1", "BLOCKER"), ("F2", "MAJOR"), ("F3", "MINOR"), ("F4", "BLOCKER")])
-        self.assertEqual([n.get("docs_only", False) for n in result["new"]], [False, True, False, False])
         self.assertEqual(result["critical"], ["F1", "F2", "F4"])
         state = self.state()
         self.assertEqual(state["axes"]["spec"]["last_reviewed_head"], self.base)
@@ -488,7 +479,7 @@ class RrTest(unittest.TestCase):
         self.review({"head": self.base, "verdict": "FINDINGS",
                      "findings": [self.finding(), self.finding(location="src/B.kt:5")]})
         head = self.commit("b.txt", "two")
-        self.worker(head, "--ids", "F1,F2", role="reviser")
+        self.worker(head, "--ids", "F1,F2", role="writer")
         code, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
             {"id": "F1", "state": "FIXED", "evidence": "e"}, {"id": "F2", "state": "OPEN", "evidence": "e"}]},
             "--full-spec")
@@ -552,14 +543,14 @@ class RrTest(unittest.TestCase):
         head = self.base
         for round_ in range(2):
             head = self.commit(f"r{round_}.txt", "x")
-            self.worker(head, "--ids", "F1", role="reviser")
+            self.worker(head, "--ids", "F1", role="writer")
             _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
                 {"id": "F1", "state": "OPEN", "evidence": f"e{round_}"}]})
         self.assertNotIn("stop", result)
         self.assertEqual(self.rr("review", "--triage")[1]["stop"], "no_progress")
         self.rr("set", "counters.critical_iterations=4", "findings.F1.no_progress=0")
         head = self.commit("r9.txt", "x")
-        self.worker(head, role="reviser")
+        self.worker(head, role="writer")
         _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
             {"id": "F1", "state": "OPEN", "evidence": "e9"}]})
         self.assertNotIn("stop", result)
@@ -570,7 +561,7 @@ class RrTest(unittest.TestCase):
                     role="standards-reviewer")
         self.rr("set", "counters.minor_iterations=2")
         head = self.commit("b.txt", "two")
-        self.worker(head, role="reviser")
+        self.worker(head, role="writer")
         _, result = self.review({"head": head, "verdict": "FINDINGS", "dispositions": [
             {"id": "F1", "state": "OPEN", "evidence": "e"}]}, role="standards-reviewer")
         self.assertNotIn("minor_limit", result)
@@ -584,26 +575,13 @@ class RrTest(unittest.TestCase):
                     role="standards-reviewer")
         self.rr("set", "counters.critical_iterations=3")
         head = self.commit("b.txt", "repair both")
-        self.worker(head, "--ids", "F1,F2", role="reviser")
+        self.worker(head, "--ids", "F1,F2", role="writer")
         for role, fid in (("spec-reviewer", "F1"), ("standards-reviewer", "F2")):
             code, result = self.review({"head": head, "verdict": "APPROVE", "dispositions": [
                 {"id": fid, "state": "FIXED", "evidence": "e"}]}, role=role)
             self.assertEqual(code, 0, result)
             self.assertNotIn("stop", result)
         self.assertEqual(self.rr("review", "--triage"), (0, {"critical": []}))
-
-    def test_review_skip_marks_axis_covered_for_current_head_only(self):
-        code, error = self.rr("review", "--axis", "spec", "--skip", "нет")
-        self.assertEqual(code, 1)
-        self.assertIn("Spec обязателен", error)
-        code, result = self.rr("review", "--axis", "standards", "--skip", "правил нет")
-        self.assertEqual(code, 0, result)
-        self.review({"head": self.base, "verdict": "APPROVE"})
-        self.rr("gate", "--not-applicable", "только неисполняемый текст")
-        self.assertEqual(self.quality(), "GREEN")
-        head = self.commit("b.txt", "two")
-        self.worker(head)
-        self.assertEqual(self.quality(), "UNVERIFIED")
 
     def test_concurrent_reviews_keep_both_axes(self):
         spec = {"head": self.base, "verdict": "FINDINGS", "findings": [self.finding()]}
@@ -666,7 +644,7 @@ class RrTest(unittest.TestCase):
         head2 = self.commit("c.txt", "three")
         self.rr("set", f"head={head2}")
         self.assertEqual(self.quality(), "UNVERIFIED")
-        self.assertEqual(self.state()["green"]["head"], head)
+        self.assertEqual((self.state()["gate"]["head"], self.state()["gate"]["verdict"]), (head, "GREEN"))
 
     def test_gate_rejects_foreign_head(self):
         head = self.commit("b.txt", "two")
@@ -710,42 +688,6 @@ class RrTest(unittest.TestCase):
         self.assertEqual(self.review({"head": self.base, "verdict": "APPROVE"})[0], 1)
         self.assertEqual(self.quality(), "UNVERIFIED")
 
-    def test_gate_reuse_rejects_failed_evidence(self):
-        self.approve_all(self.base)
-        code, result = self.gate({"head": self.base, "verdict": "GREEN", "checks": [{"cmd": "t", "result": "ok"}]})
-        self.assertEqual(code, 0, result)
-        self.assertEqual(self.rr("gate", "--reuse")[0], 0)
-        with open(result["ref"], encoding="utf-8") as file:
-            evidence = json.load(file)
-        evidence["checks"][0]["result"] = "FAIL"
-        with open(result["ref"], "w", encoding="utf-8") as file:
-            json.dump(evidence, file)
-        code, error = self.rr("gate", "--reuse")
-        self.assertEqual(code, 1, error)
-        self.assertIn("непригоден", error)
-
-    def test_gate_uses_queue_candidate_checkout_without_moving_pr_source(self):
-        source = self.commit("source.txt", "own")
-        queue_tree = os.path.join(os.path.dirname(self.repo), "queue")
-        self.git("worktree", "add", "-q", "-b", "queue", queue_tree, source)
-        candidate = self.commit("queue.txt", "candidate", cwd=queue_tree)
-        code, result = self.rr("set", f"candidate_cwd={queue_tree}", f"head={candidate}",
-                               f"review_target={self.base}", f"queue.source_head={source}")
-        self.assertEqual(code, 0, result)
-        code, result = self.gate({"head": candidate, "verdict": "GREEN",
-                                  "checks": [{"cmd": "t", "result": "ok"}]})
-        self.assertEqual(code, 0, result)
-        self.assertEqual(self.git("rev-parse", "HEAD"), source)
-        self.assertEqual(self.state()["queue"]["source_head"], source)
-        self.assertEqual(self.review({"base": self.base, "head": candidate, "verdict": "APPROVE"})[0], 0)
-
-        self.git("checkout", "-q", "--detach", source, cwd=queue_tree)
-        replacement = self.commit("queue.txt", "replacement", cwd=queue_tree)
-        code, result = self.rr("set", f"head={replacement}")
-        self.assertEqual(code, 0, result)
-        self.assertEqual(self.state()["axes"]["spec"], {})
-        self.assertEqual(self.review({"base": self.base, "head": replacement, "verdict": "APPROVE"})[0], 0)
-
     def test_gate_counts_consecutive_red_and_retry_is_idempotent(self):
         def red(n):
             return {"head": self.base, "verdict": "RED", "checks": [{"cmd": "t", "result": f"fail {n}"}],
@@ -760,26 +702,6 @@ class RrTest(unittest.TestCase):
         _, result = self.gate({"head": self.base, "verdict": "GREEN", "checks": [{"cmd": "t", "result": "ok"}]})
         self.assertEqual(result["consecutive_red"], 0)
 
-    def test_gate_reuse_needs_proof_unless_tree_is_same(self):
-        self.approve_all(self.base)
-        code, _ = self.rr("gate", "--reuse")
-        self.assertEqual(code, 1)
-        self.gate({"head": self.base, "verdict": "GREEN", "checks": [{"cmd": "t", "result": "ok"}]})
-        self.git("commit", "-q", "--allow-empty", "-m", "same tree")
-        same = self.git("rev-parse", "HEAD")
-        self.rr("set", f"head={same}")
-        self.approve_all(same)
-        code, result = self.rr("gate", "--reuse")
-        self.assertEqual((code, result["quality"]), (0, "GREEN"))
-        other = self.commit("docs.md", "text")
-        self.rr("set", f"head={other}")
-        self.approve_all(other)
-        code, _ = self.rr("gate", "--reuse")
-        self.assertEqual(code, 1)
-        code, result = self.rr("gate", "--reuse", "diff только docs.md, проверки те же")
-        self.assertEqual((code, result["quality"]), (0, "GREEN"))
-        self.assertEqual(self.state()["green"]["head"], self.base)
-
     def test_quality_with_tasks_needs_all_integrated_and_full_spec(self):
         self.rr("set", 'tasks.T1={"state":"INTEGRATED"}', 'tasks.T2={"state":"READY_TO_INTEGRATE"}')
         self.approve_all(self.base)
@@ -792,12 +714,10 @@ class RrTest(unittest.TestCase):
 
     # finding
 
-    def test_finding_severity_close_leave_and_list_accept_id_lists(self):
+    def test_finding_close_leave_and_list_accept_id_lists(self):
         self.review({"head": self.base, "verdict": "FINDINGS", "findings": [
-            self.finding("partial", "docs/a.md"), self.finding("partial", "docs/b.md"), self.finding(),
-            self.finding(location="src/C.kt:1")]})
-        code, _ = self.rr("finding", "severity", "F1,F2", "MINOR")
-        self.assertEqual(code, 0)
+            self.finding("partial", "docs/a.md", scope="outside"), self.finding("partial", "docs/b.md", scope="outside"),
+            self.finding(), self.finding(location="src/C.kt:1")]})
         code, _ = self.rr("finding", "close", "F3")
         self.assertEqual(code, 1)
         code, _ = self.rr("finding", "leave", "F1,F4")

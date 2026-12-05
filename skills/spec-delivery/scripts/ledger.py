@@ -20,15 +20,13 @@ CHECKS = [{"cmd": str, "result": str}]
 WORKER = {"head": "sha", "checks": CHECKS}
 REVIEWER = {"head": "sha", "verdict": ("APPROVE", "FINDINGS", "BLOCKED_CONTEXT")}
 ROLES = {
-    "implementer": WORKER,
-    "reviser": WORKER,
+    "writer": WORKER,
     "scout": {"notes": [str]},
     "spec-reviewer": REVIEWER,
     "standards-reviewer": REVIEWER,
     "verifier": {"head": "sha", "verdict": ("GREEN", "RED", "BLOCKED"), "checks": CHECKS},
 }
 OPTIONAL = {
-    "standards_files": [str],
     "rejected": [{"id": str, "evidence": str}],
     "dispositions": [{"id": str, "state": ("FIXED", "OPEN"), "evidence": str}],
     "failures": [{"location": str, "evidence": str}],
@@ -45,7 +43,6 @@ CRITICAL = ("BLOCKER", "MAJOR")
 STATUSES = ("RUNNING", "WAITING_FOR_HUMAN", "HUMAN_ATTENTION", "STOPPED_BY_HUMAN", "COMPLETED")
 LIMITS = {"critical_iterations": 4, "minor_iterations": 2, "consecutive_red": 3, "no_progress": 2}
 TEXT_KEYS = ("task", "spec", "merge_target", "branch")
-DOCS = re.compile(r"\.(md|mdx|txt|rst|adoc|html?)$", re.I)
 
 
 class Fail(Exception):
@@ -227,8 +224,8 @@ def quality(state):
     """GREEN только для текущего head: gate, обе оси, нет OPEN findings; граф — все задачи INTEGRATED и full-spec."""
     head, axes, gate = state.get("head"), state.get("axes", {}), state.get("gate") or {}
     spec, standards = axes.get("spec", {}), axes.get("standards", {})
-    covered = spec.get("last_reviewed_head") == head and head in (
-        standards.get("last_reviewed_head"), (standards.get("skip") or {}).get("head"))
+    covered = (spec.get("last_reviewed_head") == head
+               and standards.get("last_reviewed_head") == head)
     gate_passed = gate.get("verdict") in ("GREEN", "NOT_APPLICABLE")
     green = covered and not state.get("findings") and gate.get("head") == head and gate_passed
     tasks = state.get("tasks")
@@ -243,7 +240,7 @@ def checkout(ledger):
 
 
 def run_cwd(state, ledger, override=None):
-    return (override or state.get("candidate_cwd") or (state.get("integration") or {}).get("cwd")
+    return (override or (state.get("integration") or {}).get("cwd")
             or state.get("cwd") or checkout(ledger))
 
 
@@ -439,7 +436,7 @@ def inspect(cwd, head, base=None, new_commit=False, scope=None, dirty_ok=False):
 
 
 def apply_worker(state, task, role, data, args):
-    """Сверяет commit implementer/reviser и продвигает head запуска либо задачи."""
+    """Сверяет commit writer и продвигает head запуска либо задачи."""
     prev = (task.get("head") or task.get("base")) if task is not None else state["head"]
     if not prev:
         raise Fail("у задачи нет base")
@@ -456,10 +453,6 @@ def apply_worker(state, task, role, data, args):
         result["state"] = task.get("state")
     else:
         state["head"] = info["head"]
-    if data.get("standards_files"):
-        state["standards"] = sorted(set(state.get("standards", [])) | set(data["standards_files"]))
-    if state.get("standards"):
-        result["standards"] = state["standards"]
     findings = state.get("findings", {})
     for item in data.get("rejected", []):
         if item["id"] in findings:
@@ -469,7 +462,7 @@ def apply_worker(state, task, role, data, args):
         result["rejected"] = rejected
         if any(findings.get(i, {}).get("severity") in CRITICAL for i in rejected):
             result["stop"] = "critical_rejected"
-    if role == "reviser" and args["ids"]:
+    if args["ids"]:
         critical = any(findings.get(i, {}).get("severity") in CRITICAL for i in args["ids"])
         kind = "critical_iterations" if critical else "minor_iterations"
         counters = state.setdefault("counters", {})
@@ -545,14 +538,9 @@ def apply_review(state, axis, data, full_spec):
         if item.get("scope") == "outside" and item["type"] != "wrong":
             severity = "MINOR"
         findings[fid] = dict(item, axis=axis, severity=severity)
-        files = [item["file"]] if "file" in item else re.findall(r"[\w./\\\-\[\]]+\.[A-Za-z]\w*", item["location"])
-        entry = {"id": fid, "severity": severity, "location": item["location"]}
-        if files and all(DOCS.search(f) for f in files):
-            entry["docs_only"] = True
-        new.append(entry)
+        new.append({"id": fid, "severity": severity, "location": item["location"]})
     record = state["axes"][axis]
     record["last_reviewed_head"] = head
-    record.pop("skip", None)
     if full_spec:
         record["full_spec_reviewed_head"] = head
     critical = sorted((i for i, f in findings.items() if f["severity"] in CRITICAL), key=number)
@@ -615,24 +603,15 @@ def prepare_review(ledger, axis):
 def cmd_review(a):
     ledger = ledger_dir(a.ledger)
     if a.prepare:
-        if a.role or a.full_spec or a.file or a.triage or a.skip is not None:
+        if a.role or a.full_spec or a.file or a.triage:
             raise Fail("review --prepare принимает только --ledger и необязательный --axis")
         out(prepare_review(ledger, a.axis))
         return
     if a.triage:
         out(review_limits(load(ledger)))
         return
-    if a.skip is not None:
-        if a.axis != "standards":
-            raise Fail("--skip только для --axis standards: Spec обязателен")
-        with locked(ledger):
-            state = load(ledger)
-            state.setdefault("axes", {}).setdefault(a.axis, {})["skip"] = {"head": state["head"], "reason": a.skip}
-            save(ledger, state)
-        out({"axis": a.axis, "skip": a.skip, "quality": quality(state)})
-        return
     if not a.role:
-        raise Fail("review: нужна --role либо --axis со --skip")
+        raise Fail("review: нужна --role")
     data = read_json(a, a.role)
     axis = AXIS[a.role]
     args = {"full_spec": a.full_spec}
@@ -656,7 +635,7 @@ def cmd_review(a):
 
 def cmd_gate(a):
     ledger = ledger_dir(a.ledger)
-    data = None if a.reuse is not None or a.not_applicable is not None else read_json(a, "verifier")
+    data = None if a.not_applicable is not None else read_json(a, "verifier")
     with locked(ledger):
         state = load(ledger)
         head = state["head"]
@@ -675,26 +654,6 @@ def cmd_gate(a):
         if a.not_applicable is not None:
             state["gate"] = {"head": head, "verdict": "NOT_APPLICABLE", "reason": a.not_applicable}
             result = {"head": head, "verdict": "NOT_APPLICABLE", "quality": quality(state)}
-        elif a.reuse is not None:
-            green = state.get("green")
-            if not green:
-                raise Fail("нет полного GREEN для reuse")
-            try:
-                with open(green["ref"], encoding="utf-8") as fh:
-                    evidence = json.load(fh)
-                check(evidence, ROLES["verifier"], "green")
-                if evidence["verdict"] != "GREEN" or evidence.get("failures") or not green["head"].startswith(evidence["head"]):
-                    raise Fail("нет успешного evidence для сохранённого SHA")
-                require_passed_checks(evidence)
-            except (OSError, ValueError, KeyError, Fail) as err:
-                raise Fail(f"сохранённый GREEN непригоден для reuse: {err}") from err
-            same_tree = git(cwd, "rev-parse", green["head"] + "^{tree}") == git(cwd, "rev-parse", head + "^{tree}")
-            if not same_tree and not a.reuse:
-                raise Fail(f"reuse GREEN {green['head'][:12]}: дерево отличается, нужен proof")
-            state["gate"] = {"head": head, "verdict": "GREEN", "reuse_of": green["head"]}
-            if a.reuse:
-                state["gate"]["proof"] = a.reuse
-            result = {"head": head, "verdict": "GREEN", "reuse_of": green["head"], "quality": quality(state)}
         else:
             if not head.startswith(data["head"]):
                 raise Fail(f"HEAD verifier {data['head'][:12]} != {head[:12]}: HUMAN_ATTENTION")
@@ -715,8 +674,6 @@ def cmd_gate(a):
             if result["consecutive_red"] >= LIMITS["consecutive_red"]:
                 result["stop"] = "red_limit"
             state["gate"]["handoff"] = store(ledger, state, "verifier", data, {}, result, ref=True)
-            if data["verdict"] == "GREEN":
-                state["green"] = {"head": head, "ref": result["ref"]}
         save(ledger, state)
     out(result)
 
@@ -735,12 +692,7 @@ def cmd_finding(a):
         missing = [i for i in ids if i not in findings]
         if not ids or missing:
             raise Fail(f"нет OPEN finding {','.join(missing) or '(ID не заданы)'}")
-        if a.action == "severity":
-            if a.value not in ("BLOCKER", "MAJOR", "MINOR"):
-                raise Fail("severity: BLOCKER|MAJOR|MINOR")
-            for fid in ids:
-                findings[fid]["severity"] = a.value
-        elif a.action == "leave":  # оставленные замечания: в итог запуска без решения человека
+        if a.action == "leave":  # оставленные замечания: в итог запуска без решения человека
             critical = [i for i in ids if findings[i]["severity"] in CRITICAL]
             if critical:
                 raise Fail(f"leave только для MINOR: {','.join(critical)}")
@@ -847,7 +799,7 @@ def main(argv=None):
     p.add_argument("--delete", action="append", default=[])
     p.add_argument("pairs", nargs="*")
     p = add("handoff", cmd_handoff)
-    p.add_argument("--role", required=True, choices=("implementer", "reviser", "scout"))
+    p.add_argument("--role", required=True, choices=("writer", "scout"))
     p.add_argument("--task")
     p.add_argument("--cwd")
     p.add_argument("--scope", action="append")
@@ -856,16 +808,14 @@ def main(argv=None):
     p.add_argument("--role", choices=sorted(AXIS))
     p.add_argument("--full-spec", action="store_true")
     p.add_argument("--axis", choices=sorted(AXIS.values()))
-    p.add_argument("--skip")
     p.add_argument("--triage", action="store_true")
     p = add("gate", cmd_gate)
-    p.add_argument("--reuse", nargs="?", const="")
     p.add_argument("--not-applicable")
     for name in ("handoff", "review", "gate"):
         sub.choices[name].add_argument("--file")
     sub.choices["handoff"].add_argument("--ids")
     p = add("finding", cmd_finding)
-    p.add_argument("action", choices=("list", "severity", "close", "leave"))
+    p.add_argument("action", choices=("list", "close", "leave"))
     p.add_argument("ids", nargs="?")
     p.add_argument("value", nargs="?")
     p = add("integrate", cmd_integrate)
