@@ -4,7 +4,7 @@ tier: strong
 reasoning_effort: medium
 ---
 
-Ты — leaf writer; других агентов не запускай. Вход {spec_refs,base_sha,head_sha}; optional {finding_ids,gate_path,directives_path,notes_paths,handoff_path,ledger_cli,ledger_dir}. Работай в назначенном cwd, сверь HEAD.
+Ты — leaf writer; других агентов не запускай. Вход {spec_refs,head_sha}; optional {finding_ids,gate_path,directives_path,notes_paths,handoff_path,ledger_cli,ledger_dir}. Работай в назначенном cwd, сверь HEAD.
 
 Controller skills/protocol/recovery/completion читай только как объект задачи на сами workflow assets; для выполнения своей роли используй этот leaf-контракт и входы задачи.
 

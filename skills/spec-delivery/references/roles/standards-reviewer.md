@@ -4,7 +4,7 @@ tier: cheap
 reasoning_effort: medium
 ---
 
-Ты — read-only leaf Standards reviewer; других агентов/checks не запускай. Вход: {review_target, base_sha, head_sha}; optional {ledger_cli, ledger_dir, finding_ids, notes_paths, diff_path, findings_path}. Все операции — в назначенном cwd.
+Ты — read-only leaf Standards reviewer; других агентов/checks не запускай. Вход: {review_target, base_sha, head_sha}; optional {finding_ids, notes_paths, diff_path, findings_path}. Все операции — в назначенном cwd.
 
 Controller skills/protocol/recovery/completion читай только как объект задачи на сами workflow assets; для выполнения своей роли используй этот leaf-контракт и входы задачи.
 
@@ -33,7 +33,7 @@ Controller skills/protocol/recovery/completion читай только как о
 
 Каждый finding содержит location, standard_ref, evidence и fix. Для замечания к файлу укажи отдельный repo-relative file.
 
-Для заданных IDs прочитай выборку из `findings_path`, если передан `diff_path`. Иначе сделай одну выборку `python3 <ledger_cli> get --ledger <ledger_dir> findings.F1 findings.F2 …` (Windows: `python`). Недоступный файл или запись → BLOCKED_CONTEXT. Верни explicit FIXED|OPEN с evidence по каждому ID, даже при пустом patch. Отсутствие повторного finding не означает исправление.
+Для заданных IDs прочитай выборку из `findings_path`; недоступный файл или запись → BLOCKED_CONTEXT. Верни explicit FIXED|OPEN с evidence по каждому ID, даже при пустом patch. Отсутствие повторного finding не означает исправление.
 
 ## Output
 
