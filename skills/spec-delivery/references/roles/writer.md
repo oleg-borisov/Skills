@@ -17,7 +17,7 @@ Controller skills/protocol/recovery/completion читай только как о
 
 ## Output
 
-Один финальный JSON:
+JSON handoff:
 {head,checks:[{cmd,result,log_path?}],rejected?:[{id,evidence}],blocker?:{reason,paths?}}
 
-head — фактический SHA. checks — финальные results/нужное failing evidence. Нерешённое ограничение → blocker. Пустые optional поля, commit/changed, пересказ и логи опускай; заверши фазу. Если передан handoff_path, запиши тот же JSON в этот файл. Прогресс и промежуточные сообщения controller не отправляй: единственный результат — финальный JSON.
+head — фактический SHA. checks — финальные results/нужное failing evidence. Нерешённое ограничение → blocker. Пустые optional поля, commit/changed, пересказ и логи опускай; заверши фазу. При handoff_path запиши JSON в файл и верни только `handoff written: <handoff_path>`; без handoff_path верни один JSON выше. Прогресс и промежуточные сообщения controller не отправляй.

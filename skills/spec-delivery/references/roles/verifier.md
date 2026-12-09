@@ -19,7 +19,7 @@ Controller skills/protocol/recovery/completion читай только как о
 
 ## Output
 
-Один финальный JSON:
+JSON handoff:
 {head, verdict: GREEN|RED|BLOCKED, checks:[{cmd,result,log_path,reuse_of?}], failures?:[{location,evidence,log_path}]}
 
-checks одновременно evidence прогона: commands вне них не повторяй. failures — единый failure inventory, только при RED/BLOCKED, с проверяемой причиной; полные логи, mode, пересказ попыток и пустые optional поля опускай. Если передан handoff_path, запиши тот же JSON в этот файл. Прогресс и промежуточные сообщения controller не отправляй: единственный результат — финальный JSON.
+checks одновременно evidence прогона: commands вне них не повторяй. failures — единый failure inventory, только при RED/BLOCKED, с проверяемой причиной; полные логи, mode, пересказ попыток и пустые optional поля опускай. При handoff_path запиши JSON в файл и верни только `handoff written: <handoff_path>`; без handoff_path верни один JSON выше. Прогресс и промежуточные сообщения controller не отправляй.

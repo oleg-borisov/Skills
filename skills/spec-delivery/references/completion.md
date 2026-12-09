@@ -15,6 +15,6 @@
 
 Удаляй только созданные этим запуском зарегистрированные worktrees по согласию, без writers/dirty, с доказанной сохранностью commits. Для squash/rebase ancestry заменяет merged PR evidence. Исходный worktree, worktree цели merge и shared worktree сохраняй; ветки — только по отдельному разрешению.
 
-COMPLETED только после успешного подтверждённого merge и всех согласованных completion actions. Сначала итог в диалог/разрешённый tracker: результат, SHA/PR, проверки, оставленные замечания (`left`), human dispositions/linked tasks и ограничения; для graph — перечень tasks. Не ссылайся на удаляемые логи как доступный архив.
+COMPLETED только после успешного подтверждённого merge и всех согласованных completion actions. Сначала итог в диалог/разрешённый tracker: результат, short SHA/PR, verdict и число проверок с их ограничениями, оставленные замечания (`left`), human dispositions/linked tasks и ограничения запуска; exact commands — только failing/RED/BLOCKED либо по запросу; для graph — перечень tasks. Не ссылайся на удаляемые логи как доступный архив.
 
 Затем `ledger.py set status=COMPLETED` и `ledger.py cleanup` без нового вопроса, чтения содержимого и архивации; writers нет. Ошибка cleanup → сохрани состояние/путь, сообщи. Незавершённый/HUMAN_ATTENTION/STOP запуск не удаляй. При отказе от merge работа остаётся незавершённой; явное прекращение → STOPPED_BY_HUMAN, данные сохраняются.
