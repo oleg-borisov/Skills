@@ -132,8 +132,9 @@ def profiles(args):
     defaults = {}
     for row in (SKILL / "references/models.md").read_text(encoding="utf-8").splitlines():
         cells = [cell.strip().strip("`") for cell in row.strip("|").split("|")]
-        if len(cells) == 3 and cells[0] in TARGETS:
-            defaults[cells[0]] = {"strong": cells[1], "cheap": cells[2]}
+        if len(cells) == 4 and cells[0] in TARGETS:
+            host, strong, cheap, frontier = cells
+            defaults[host] = {"strong": strong, "cheap": cheap, "frontier": frontier or strong}
 
     overrides = {}
     for assignment in args.model:

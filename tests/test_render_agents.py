@@ -33,7 +33,7 @@ class RenderAgentsTest(unittest.TestCase):
             self.assertFalse(list(Path(destination).iterdir()))
         with (stage / "spec-reviewer.toml").open(encoding="utf-8") as profile:
             fields = dict(line.rstrip().split(" = ", 1) for line in profile)
-        self.assertEqual("gpt-6.2-sol", json.loads(fields["model"]))
+        self.assertEqual("gpt-6.3-astra", json.loads(fields["model"]))
         self.assertEqual("high", json.loads(fields["model_reasoning_effort"]))
         self.assertEqual("read-only", json.loads(fields["sandbox_mode"]))
         instructions = json.loads(fields["developer_instructions"])
@@ -87,6 +87,9 @@ class RenderAgentsTest(unittest.TestCase):
                     for field in fields:
                         self.assertIn(field, content)
                     self.assertNotIn("## Output", content)
+                    if host == "claude":
+                        reviewer = (stage / "spec-reviewer.md").read_text("utf-8")
+                        self.assertIn('model: "sonnet"', reviewer)
                     if host == "cursor":
                         self.assertNotIn("readonly:", content)
                         reviewer = (stage / "spec-reviewer.md").read_text("utf-8")

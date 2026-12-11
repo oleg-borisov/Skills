@@ -1,6 +1,6 @@
 ---
 description: Read-only Spec-axis review заданного diff против originating spec.
-tier: strong
+tier: frontier
 reasoning_effort: high
 ---
 
