@@ -1,6 +1,6 @@
 ---
 description: Реализует spec или исправляет findings в одной spec-delivery фазе, выполняет targeted checks и быстрый ярус и коммитит.
-tier: strong
+tier: frontier
 reasoning_effort: medium
 ---
 

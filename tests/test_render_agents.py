@@ -26,6 +26,14 @@ class RenderAgentsTest(unittest.TestCase):
         self.assertEqual(5, len(result["files"]))
         return stage
 
+    def test_codex_recommends_astra_for_writer_and_spec_review_only(self):
+        with tempfile.TemporaryDirectory() as destination:
+            result = json.loads(self.run_cli("options", "codex", "--install-dir", destination).stdout)
+            for entry in result["files"]:
+                astra = entry["role"] in {"writer", "spec-reviewer"}
+                self.assertEqual("gpt-6.3-astra" if astra else "gpt-6-luna", entry["model"])
+                self.assertEqual("medium", entry["reasoning_effort"])
+
     def test_codex_renders_thin_profiles_with_tier_defaults_and_overrides(self):
         with tempfile.TemporaryDirectory() as destination:
             stage = self.render("codex", "--install-dir", destination,
@@ -34,7 +42,7 @@ class RenderAgentsTest(unittest.TestCase):
         with (stage / "spec-reviewer.toml").open(encoding="utf-8") as profile:
             fields = dict(line.rstrip().split(" = ", 1) for line in profile)
         self.assertEqual("gpt-6.3-astra", json.loads(fields["model"]))
-        self.assertEqual("high", json.loads(fields["model_reasoning_effort"]))
+        self.assertEqual("medium", json.loads(fields["model_reasoning_effort"]))
         self.assertEqual("read-only", json.loads(fields["sandbox_mode"]))
         instructions = json.loads(fields["developer_instructions"])
         contract = ROOT / "skills/spec-delivery/references/roles/spec-reviewer.md"
@@ -90,6 +98,8 @@ class RenderAgentsTest(unittest.TestCase):
                     if host == "claude":
                         reviewer = (stage / "spec-reviewer.md").read_text("utf-8")
                         self.assertIn('model: "sonnet"', reviewer)
+                        self.assertIn("effort: high", reviewer)
+                        self.assertIn('model: "sonnet"', (stage / "writer.md").read_text("utf-8"))
                     if host == "cursor":
                         self.assertNotIn("readonly:", content)
                         reviewer = (stage / "spec-reviewer.md").read_text("utf-8")

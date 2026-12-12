@@ -149,6 +149,8 @@ def profiles(args):
         contract = (role_dir / f"{role}.md").resolve(strict=True)
         metadata = dict(line.split(": ", 1) for line in
                         frontmatter(contract.read_text(encoding="utf-8")).splitlines())
+        if args.host == "codex" and "codex_reasoning_effort" in metadata:
+            metadata["reasoning_effort"] = metadata["codex_reasoning_effort"]
         target = destination / f"{role}.{extension}"
         existing = installed_model(target, args.host)
         recommended = defaults.get(args.host, {}).get(metadata["tier"], "inherit")
