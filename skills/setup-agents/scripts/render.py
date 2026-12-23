@@ -14,7 +14,7 @@ REPO = SKILL.parents[1]
 ROLES = ("writer", "verifier", "standards-reviewer", "spec-reviewer", "scout")
 READ_ONLY = {"verifier", "standards-reviewer", "spec-reviewer"}
 TARGETS = {
-    "antigravity": ".gemini/config/plugins/serenity-agents/agents",
+    "antigravity": ".gemini/config/plugins/spec-delivery-agents/agents",
     "claude": ".claude/agents",
     "codex": ".codex/agents",
     "cursor": ".cursor/agents",
