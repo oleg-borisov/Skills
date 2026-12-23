@@ -1,5 +1,5 @@
 writer:
-  based_on: ~/.agents/skills/implement/SKILL.md
+  based_on: implementation guidance (historical context)
   checked: 2026-08-26
   intentional_deltas:
     - no embedded code-review
@@ -8,7 +8,7 @@ writer:
     - merged with reviser into single writer role
 
 standards-reviewer:
-  based_on: ~/.agents/skills/code-review/SKILL.md
+  based_on: code review guidance (historical context)
   section: Standards
   checked: 2026-08-26
   intentional_deltas:
@@ -16,7 +16,7 @@ standards-reviewer:
     - no review aggregation
 
 spec-reviewer:
-  based_on: ~/.agents/skills/code-review/SKILL.md
+  based_on: code review guidance (historical context)
   section: Spec
   checked: 2026-08-26
   intentional_deltas:

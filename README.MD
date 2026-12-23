@@ -4,7 +4,8 @@
 
 - единый primary workflow `spec-delivery`;
 - контракты implementer, verifier, standards-reviewer, spec-reviewer, reviser и опционального scout в `skills/spec-delivery/references/roles/`;
-- `setup-agents` для установки именованных профилей, локальный `tdd` и вспомогательный `wait-what-ru`.
+- `setup-agents` для установки именованных профилей, локальный `tdd` и вспомогательный `wait-what-ru`;
+- `plain-russian` для текстов, `plain-russian-ui` для русских надписей интерфейса и `rustore-listing` для карточки приложения.
 
 В Claude Code используй `/spec-delivery`, в Codex — `$spec-delivery`, в OpenCode —
 `@spec-delivery`. [Claude Code](https://code.claude.com/docs/en/skills) · [OpenCode](https://opencode.ai/docs/skills)

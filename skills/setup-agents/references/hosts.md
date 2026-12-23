@@ -12,7 +12,7 @@
 | Qoder | `~/.qoder/agents` | `~/.qoder/agents` | Markdown, `model`, `temperature`, Read/Grep/Glob/Bash для read-only ролей, `disallowedTools: Agent` у остальных |
 | ZCode | `~/.zcode/agents` | `~/.zcode/agents` | Markdown, `model`, `thoughtLevel` при закреплённой модели, Read/Grep/Glob/Bash для read-only ролей |
 | Mistral Vibe | `~/.vibe/agents` | `~/.vibe/agents` | TOML, `agent_type = "subagent"`, опциональный `active_model`, запрет `agents_spawn`, для read-only ролей запрет `write_file` и `edit` |
-| Antigravity | `~/.gemini/config/plugins/serenity-agents/agents` | `~/.gemini/config/plugins/serenity-agents/agents` | Markdown, `subagent: true`, `mainAgent: false`, `model` принимает `inherit`, `pro`, `flash`. Для read-only ролей `view_file`, `grep_search`, `run_command` |
+| Antigravity | `~/.gemini/config/plugins/spec-delivery-agents/agents` | `~/.gemini/config/plugins/spec-delivery-agents/agents` | Markdown, `subagent: true`, `mainAgent: false`, `model` принимает `inherit`, `pro`, `flash`. Для read-only ролей `view_file`, `grep_search`, `run_command` |
 
 Allowlist файловых инструментов и поле sandbox зависят от версии хоста. В Cursor `readonly: true` может блокировать shell целиком. Контроллер передаёт reviewers [готовые файлы](../../spec-delivery/references/review.md#review). Ограничения контракта действуют на всех хостах.
 
@@ -24,6 +24,7 @@ Allowlist файловых инструментов и поле sandbox зави
 - **Devin.** Custom subagents могут требовать включения экспериментальной функции. При отсутствии `model` выбор делает конфигурация Devin. [Документация Devin](https://docs.devin.ai/cli/subagents.md)
 - **Vibe.** Учитывается `VIBE_HOME`. Значение `active_model` должно существовать в конфигурации Vibe. После установки начни новую сессию или используй `/reload`. [Исходный код профилей Vibe](https://github.com/mistralai/mistral-vibe/blob/main/vibe/core/agents/models.py)
 - **Antigravity.** Plugin discovery ожидает обычные каталоги. Если нужен plugin со skill, подключи его по [инструкции для агента](../../../docs/hosts.md#что-проверить-в-существующих-окружениях). Запускай renderer из checkout, чтобы профили ссылались на канонический контракт. Из старого plugin убери прежнее генерируемое правило `rules/AGENTS.md` про обязательный `invoke_subagent` типа `self`, если оно осталось и целиком относится к старой установке. В новой сессии проверь доступность профилей. Встроенный тип для прямого вызова с контрактом — `self`. [Документация Antigravity](https://antigravity.google/docs/subagents?tab=cli)
+  Если плагин уже установлен в другом месте, передай его каталог `agents` через `--install-dir`. Renderer только готовит файлы во временном каталоге: он не устанавливает их и не переносит существующий плагин.
 - **Cursor.** Ставь в пользовательский `~/.cursor/agents`, если нужен editor/self-hosted; для CLI и hosted Cloud Agents нужен project `.cursor/agents` — передай его через `--install-dir`. Старые симлинки заменяй обычными файлами. Начни новую сессию. [Документация Cursor](https://cursor.com/docs/subagents)
 - **Claude Code и OpenCode.** Старые профили, установленные как симлинки, заменяй обычными файлами. Начни новую сессию. [Claude Code](https://code.claude.com/docs/en/sub-agents) · [OpenCode](https://opencode.ai/docs/agents/)
 

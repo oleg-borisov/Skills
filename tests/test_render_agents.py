@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,10 +13,10 @@ RENDER = ROOT / "skills/setup-agents/scripts/render.py"
 
 
 class RenderAgentsTest(unittest.TestCase):
-    def run_cli(self, *args, check=True):
+    def run_cli(self, *args, check=True, env=None):
         return subprocess.run(
             [sys.executable, "-X", "utf8", str(RENDER), *map(str, args)],
-            capture_output=True, encoding="utf-8", check=check,
+            capture_output=True, encoding="utf-8", check=check, env=env,
         )
 
     def render(self, host, *args):
@@ -25,6 +26,21 @@ class RenderAgentsTest(unittest.TestCase):
         self.assertEqual(ROOT / ".tmp", stage.parent)
         self.assertEqual(5, len(result["files"]))
         return stage
+
+    def test_antigravity_default_and_explicit_target_do_not_install(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            env = dict(os.environ, HOME=directory, USERPROFILE=directory)
+            default = home / ".gemini/config/plugins/spec-delivery-agents/agents"
+            custom = home / "my-plugin" / "agents"
+            roles = {"writer", "verifier", "standards-reviewer", "spec-reviewer", "scout"}
+            for args, target in [((), default), (("--install-dir", custom), custom)]:
+                with self.subTest(target=target):
+                    options = json.loads(self.run_cli("options", "antigravity", *args, env=env).stdout)
+                    self.assertIsNone(options["stage"])
+                    self.assertEqual({target / (role + ".md") for role in roles},
+                                     {Path(entry["destination"]) for entry in options["files"]})
+                    self.assertFalse(any(home.iterdir()))
 
     def test_codex_recommends_astra_for_writer_and_spec_review_only(self):
         with tempfile.TemporaryDirectory() as destination:

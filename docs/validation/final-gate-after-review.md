@@ -30,7 +30,7 @@
 
 - Независимый read-only forward-test трёх workflows и completion: PASS, actionable противоречий ADR-0005 не найдено. Проверены успешный путь, несколько review repairs, RED repair с новым finding, три RED подряд, docs-only cascade, reconciliation и cached GREEN.
 - Статические проверки: `git diff --check`, строгая UTF-8 без BOM, локальные Markdown-ссылки, порядок фаз и ссылки §, JSON/JSONL checkpoint, разбор Codex TOML и равенство verifier body каноническому источнику в Codex/ZCode — PASS.
-- Выполнены штатные `sync-codex-agents.ps1`, `sync-zcode-agents.ps1` и `link-codex.ps1` на Windows, включая генерацию/синхронизацию Gemini. Проверены 200 junction targets/SHA-256 копий, включая 17 Orca accounts — PASS.
+- На Windows выполнены штатные `sync-codex-agents.ps1`, `sync-zcode-agents.ps1` и `link-codex.ps1`, включая генерацию и синхронизацию Gemini. Цели junction и контрольные суммы SHA-256 копий совпали с ожидаемыми.
 - Реальный продуктовый цикл и macOS-синхронизация не запускались. Скорость нового порядка требует измерения на последующих задачах.
 
 ## Уточнение 2026-10-23: reuse GREEN
@@ -50,4 +50,4 @@
 
 Самопроверка переходов выполнена в primary без subagents. Реальный продуктовый gate не перезапускался.
 
-Статические проверки UTF-8/BOM, локальных ссылок, JSON/JSONL, ссылок на фазы, совпадения reuse-правил трёх workflows и git diff --check — PASS. Повторная Git-проверка исходного случая Spoon подтвердила diff только AGENTS.md/TESTING.md. Выполнен link-codex.ps1; 12 проверок targets junction и SHA-256 обновлённых skills — PASS.
+Статические проверки UTF-8/BOM, локальных ссылок, JSON/JSONL, ссылок на фазы, совпадения reuse-правил трёх workflows и git diff --check — PASS. В проверенном примере Git diff подтвердил, что изменились только инструкции. После запуска `link-codex.ps1` проверены цели junction и контрольные суммы SHA-256 обновлённых навыков.

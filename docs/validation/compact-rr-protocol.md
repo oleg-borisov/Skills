@@ -1,12 +1,12 @@
 # Компактный rr protocol
 
-Дата: 2026-10-25. Пользователь разрешил удалить историю ledger и лишние handoff-данные, а после завершения удалять каталог запуска целиком без архивации.
+Дата: 2026-10-25. Проверялась версия протокола, в которой ledger хранит текущее состояние, а каталог завершённого запуска удаляется без архива.
 
 ## Изменение
 
 Три entrypoints используют один обязательный `skills/rr-loop/references/protocol.md`. Ledger — атомарный snapshot с OPEN findings, текущими fixed points/counters, refs evidence и результатами внешних действий для recovery. JSONL/seq, закрытые findings, phase history/interim и повтор handoff/checks не требуются. Worker передаёт head вместо head+commit, новые standards refs, только rejected IDs вместо ACCEPTED для каждого ID. Verifier возвращает один plan с результатами вместо повторов commands/scope. Scout передаёт refs notes без копии ответов.
 
-COMPLETED требует merge и согласованные completion actions. После итога каталог данного запуска удаляется целиком без чтения файлов и архивации; незавершённый запуск сохраняется. Product worktrees требуют отдельной авторизации. Реальные ledger Spoon/SmartPhotoOrganizer этой правкой не изменялись.
+COMPLETED требует merge и согласованные completion actions. После итога каталог данного запуска удаляется целиком без чтения файлов и архивации; незавершённый запуск сохраняется. Для удаления рабочих деревьев проекта нужно отдельное разрешение. Эта правка не меняла журналы продуктовых проектов.
 
 ## Размер
 
@@ -24,7 +24,7 @@ Unicode characters, UTF-8 → LF, trim; это размер текста, не �
 
 - Независимый read-only forward-test: critical/RED repairs, новый finding после RED, deferred cascade с docs-only последней задачей, carried critical, parallel locks/scope expansion, transport/dirty transfer, crash merge/transition, reconciliation и GREEN reuse. Найденный consumer `dispositions` исправлен на `rejected`; последний GREEN ref сохраняется отдельно от текущего RED. Atomic handoff → checkpoint → удаление obsolete refs проверен отдельным проходом.
 - UTF-8 без BOM, local Markdown links и frontmatter трёх skills — PASS. 18 generated Codex/ZCode/Gemini profiles совпадают с каноническими bodies; Codex TOML разбирается стандартным tomllib.
-- Штатный `link-codex.ps1` — PASS. 193 проверки junction targets/копий/generated references, включая 17 Orca accounts и установленный Gemini plugin — PASS. Генератор Gemini теперь рекурсивно распространяет references.
+- Штатный `link-codex.ps1` отработал успешно. Проверены цели junction, содержимое копий и вложенных references, в том числе для плагина Gemini. Генератор Gemini копирует references рекурсивно.
 - `git diff --check` и PowerShell AST изменённого генератора — PASS.
 - `skill-creator/scripts/quick_validate.py` недоступен из-за отсутствующего PyYAML; frontmatter проверен отдельно для используемых plain scalar полей.
 
