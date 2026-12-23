@@ -1,3 +1,7 @@
 # Shell/Python-скрипты хранятся с LF.
 *.sh text eol=lf
 *.py text eol=lf
+
+# Preserve the upstream font and license bytes.
+skills/rustore-listing/assets/Manrope.ttf -text
+skills/rustore-listing/assets/OFL.txt -text whitespace=-blank-at-eol
